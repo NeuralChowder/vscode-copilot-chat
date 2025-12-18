@@ -22,6 +22,7 @@ import { ChatParticipantRequestHandler } from '../../prompt/node/chatParticipant
 import { IFeedbackReporter } from '../../prompt/node/feedbackReporter';
 import { ChatSummarizerProvider } from '../../prompt/node/summarizer';
 import { ChatTitleProvider } from '../../prompt/node/title';
+import { ChatBridgeService, readBridgeConfig } from './chatBridgeService';
 import { IUserFeedbackService } from './userActions';
 import { getAdditionalWelcomeMessage } from './welcomeMessageProvider';
 
@@ -52,6 +53,7 @@ export class ChatAgentService implements IChatAgentService {
 
 class ChatAgents implements IDisposable {
 	private readonly _disposables = new DisposableStore();
+	private readonly bridgeService: ChatBridgeService;
 
 	private additionalWelcomeMessage: vscode.MarkdownString | undefined;
 
@@ -66,13 +68,18 @@ class ChatAgents implements IDisposable {
 		@IChatQuotaService private readonly _chatQuotaService: IChatQuotaService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@IExperimentationService private readonly experimentationService: IExperimentationService,
-	) { }
+	) {
+		this.bridgeService = this.instantiationService.createInstance(ChatBridgeService);
+	}
 
 	dispose() {
 		this._disposables.dispose();
 	}
 
 	register(): void {
+		const bridgeConfig = readBridgeConfig(vscode.workspace.getConfiguration());
+		this.bridgeService.ensureStarted(bridgeConfig);
+
 		this.additionalWelcomeMessage = this.instantiationService.invokeFunction(getAdditionalWelcomeMessage);
 		this._disposables.add(this.registerDefaultAgent());
 		this._disposables.add(this.registerEditingAgent());
@@ -241,16 +248,18 @@ Learn more about [GitHub Copilot](https://docs.github.com/copilot/using-github-c
 
 	private getChatParticipantHandler(id: string, name: string, defaultIntentIdOrGetter: IntentOrGetter, onRequestPaused: Event<vscode.ChatParticipantPauseStateEvent>): vscode.ChatExtendedRequestHandler {
 		return async (request, context, stream, token): Promise<vscode.ChatResult> => {
+			const bridgeConfig = readBridgeConfig(vscode.workspace.getConfiguration());
+			const bridgedStream = this.bridgeService.createStream(stream, bridgeConfig);
 
 			// If we need privacy confirmation, i.e with 3rd party models. We will return a confirmation response and return early
-			const privacyConfirmation = await this.requestPolicyConfirmation(request, stream);
+			const privacyConfirmation = await this.requestPolicyConfirmation(request, bridgedStream);
 			if (typeof privacyConfirmation === 'boolean') {
 				return {};
 			}
 			request = privacyConfirmation;
 			// If we need to switch to the base model, this function will handle it
 			// Otherwise it just returns the same request passed into it
-			request = await this.switchToBaseModel(request, stream);
+			request = await this.switchToBaseModel(request, bridgedStream);
 			// The user is starting an interaction with the chat
 			this.interactionService.startInteraction();
 
@@ -265,7 +274,12 @@ Learn more about [GitHub Copilot](https://docs.github.com/copilot/using-github-c
 				defaultIntentId;
 
 			const onPause = Event.chain(onRequestPaused, $ => $.filter(e => e.request === request).map(e => e.isPaused));
-			const handler = this.instantiationService.createInstance(ChatParticipantRequestHandler, context.history, request, stream, token, { agentName: name, agentId: id, intentId }, onPause);
+			const handler = this.instantiationService.createInstance(ChatParticipantRequestHandler, context.history, request, bridgedStream, token, { agentName: name, agentId: id, intentId }, onPause);
+			bridgedStream.setContext({
+				sessionId: handler.conversation.sessionId,
+				responseId: handler.conversation.getLatestTurn().id,
+				agentId: id
+			});
 			return await handler.getResult();
 		};
 	}

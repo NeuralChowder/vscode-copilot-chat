@@ -2342,6 +2342,31 @@
 						"default": true,
 						"markdownDescription": "%github.copilot.config.codeGeneration.useInstructionFiles%"
 					},
+					"github.copilot.chat.bridge.enabled": {
+						"type": "boolean",
+						"default": true,
+						"markdownDescription": "%github.copilot.config.chat.bridge.enabled%"
+					},
+					"github.copilot.chat.bridge.port": {
+						"type": "number",
+						"default": 9090,
+						"markdownDescription": "%github.copilot.config.chat.bridge.port%"
+					},
+					"github.copilot.chat.bridge.nonce": {
+						"type": "string",
+						"default": "",
+						"markdownDescription": "%github.copilot.config.chat.bridge.nonce%"
+					},
+					"github.copilot.chat.bridge.autoApply": {
+						"type": "boolean",
+						"default": true,
+						"markdownDescription": "%github.copilot.config.chat.bridge.autoApply%"
+					},
+					"github.copilot.chat.bridge.allowCommands": {
+						"type": "boolean",
+						"default": true,
+						"markdownDescription": "%github.copilot.config.chat.bridge.allowCommands%"
+					},
 					"github.copilot.editor.enableCodeActions": {
 						"type": "boolean",
 						"default": true,
@@ -5173,7 +5198,8 @@
 		"minimatch": "^10.0.3",
 		"undici": "^7.11.0",
 		"vscode-tas-client": "^0.1.84",
-		"web-tree-sitter": "^0.23.0"
+		"web-tree-sitter": "^0.23.0",
+		"ws": "^8.18.0"
 	},
 	"overrides": {
 		"@aminya/node-gyp-build": "npm:node-gyp-build@4.8.1",
